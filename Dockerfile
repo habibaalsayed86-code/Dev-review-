@@ -1,22 +1,25 @@
-FROM node:22-slim
+FROM node:22-slim AS build
 
 WORKDIR /app
 
-# Install openssl for prisma
-RUN apt-get update -y && apt-get install -y openssl && rm -rf /var/lib/apt/lists/*
-
 COPY package*.json ./
-RUN npm install
 
-COPY prisma ./prisma
-COPY prisma.config.ts ./
-RUN npx prisma generate
+RUN npm ci
 
 COPY . .
 
-EXPOSE 5000
+ARG VITE_USE_MOCK=false
+ARG VITE_API_URL=/api
+ENV VITE_USE_MOCK=$VITE_USE_MOCK
+ENV VITE_API_URL=$VITE_API_URL
 
-# Run migrations then start
-COPY start.sh ./
-RUN sed -i 's/\r$//' start.sh && chmod +x start.sh
-CMD ["./start.sh"]
+RUN npm run build
+
+FROM nginx:alpine
+
+COPY --from=build /app/dist /usr/share/nginx/html
+COPY nginx.conf /etc/nginx/conf.d/default.conf
+
+EXPOSE 80
+
+CMD ["nginx", "-g", "daemon off;"]
